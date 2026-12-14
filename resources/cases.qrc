@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/">
+    <file alias="cases_source.md">../cases_source.md</file>
+  </qresource>
+</RCC>

@@ -1,0 +1,24 @@
+# Каталоги сборки и IDE
+build/
+build-*/
+cmake-build-*/
+.idea/
+.vscode/
+*.user
+
+# Временные файлы
+*.tmp
+*.log
+*.swp
+.DS_Store
+
+# Локальные данные приложения и реальные учётные данные
+runtime-data/
+*.bin
+manual-test/
+*.py
+__pycache__/
+
+# Git
+.git/
+.gitignore

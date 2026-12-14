@@ -1,0 +1,69 @@
+# Сборки и файлы CMake
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+install_manifest.txt
+*_autogen/
+
+# Скомпилированные файлы
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# Локальные настройки IDE
+*.user
+*.user.*
+.vscode/
+.idea/
+*.autosave
+CMakeUserPresets.json
+
+# Локальные данные приложения — не публиковать
+runtime-data/
+manual-test/
+credentials.bin
+cases.bin
+selected_cases.bin
+case_attempts.json
+deleted_cases.json
+
+# Секреты и локальные переменные окружения
+.env
+.env.*
+!.env.example
+*.key
+*.secret
+
+# Временные файлы, логи и кэш
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.cache/
+
+# Результаты проверки покрытия
+*.gcda
+*.gcno
+*.gcov
+
+# Установочные пакеты
+*.deb
+
+# Файлы операционной системы
+.DS_Store
+Thumbs.db
+desktop.ini
