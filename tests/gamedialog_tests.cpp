@@ -1,5 +1,7 @@
 #include "storage/attempthistory.h"
 #include "storage/casestore.h"
+#include "storage/selectedstore.h"
+#include "ui/caseview.h"
 #include "ui/gamedialog.h"
 #include "ui/optionshuffle.h"
 #include "security/dataprotection.h"
@@ -333,6 +335,27 @@ void GameDialogTest::savesHistoryAfterProgress()
     QCOMPARE(attempt.stages[0].selectedOption.points, static_cast<qint16>(2));
     QCOMPARE(attempt.stages[1].selectedOption.text, QStringLiteral("S2-B"));
     QCOMPARE(attempt.stages[2].selectedOption.text, QStringLiteral("S3-A"));
+
+    const QString selectedPath = directory.filePath(QStringLiteral("selected_cases.bin"));
+    game::SelectedStore selection(path, selectedPath, &key);
+    QVERIFY2(selection.rebuild(&error), qPrintable(error));
+
+    game::CaseStore reopened(path, &key);
+    game::CaseRecord afterRestart;
+    QVERIFY2(reopened.findByKey(QStringLiteral("CASE-001"), &afterRestart, &error), qPrintable(error));
+    QCOMPARE(afterRestart.progress.attempts, static_cast<quint16>(1));
+
+    game::CaseView selectedView(selectedPath, &key);
+    const game::CaseRequestResult selectedResult = selectedView.find(QStringLiteral("CASE-001"));
+    QCOMPARE(selectedResult.status, game::CaseRequestStatus::Ok);
+    QCOMPARE(selectedResult.records.size(), 1);
+    QCOMPARE(selectedResult.records.first().progress.attempts, static_cast<quint16>(1));
+
+    game::AttemptHistoryStore reopenedHistory(historyPath, &key);
+    QVector<game::CaseAttemptRecord> reopenedAttempts;
+    QVERIFY2(reopenedHistory.load(&reopenedAttempts, &error), qPrintable(error));
+    QCOMPARE(reopenedAttempts.size(), 1);
+    QCOMPARE(reopenedAttempts.first().attemptNumber, static_cast<quint16>(1));
 }
 
 void GameDialogTest::progressSaveFailureDoesNotWriteHistory()

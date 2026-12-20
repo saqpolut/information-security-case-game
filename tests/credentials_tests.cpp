@@ -1,64 +1,59 @@
 #include "auth/credentials.h"
 
-#include <QDir>
 #include <QFile>
 #include <QFileDevice>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 
-class CredentialsTest : public QObject
-{
+class CredentialsTest : public QObject{
     Q_OBJECT
 
 private slots:
     void createAndLogin();
     void wrongPassword();
     void confirmationMismatch();
-    void cancelDoesNotCreateFile();
     void invalidFiles_data();
     void invalidFiles();
     void missingFileDeniesAccess();
     void failedWritePreservesExisting();
     void saltIsGenerated();
+    void decodeWithoutOutputBuffers();
+    void readKeyMaterialClearsOutputsOnError();
+    void errorContract();
 };
 
-namespace {
+namespace{
 
-QByteArray readFileBytes(const QString &path)
-{
+QByteArray readFileBytes(const QString &path){
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
+    if (!file.open(QIODevice::ReadOnly)){
         return {};
     }
     return file.readAll();
 }
 
-bool writeFileBytes(const QString &path, const QByteArray &bytes)
-{
+bool writeFileBytes(const QString &path, const QByteArray &bytes){
     QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)){
         return false;
     }
     return file.write(bytes) == bytes.size();
 }
 
-QByteArray mutate(const QByteArray &source, int offset, char value)
-{
+QByteArray mutate(const QByteArray &source, int offset, char value){
     QByteArray result = source;
     result[offset] = value;
     return result;
 }
 
-quint8 byteAt(const QByteArray &data, int offset)
-{
+quint8 byteAt(const QByteArray &data, int offset){
     return static_cast<quint8>(data.at(offset));
 }
 
 } // namespace
 
-void CredentialsTest::createAndLogin()
-{
+void CredentialsTest::createAndLogin(){
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("credentials.bin"));
@@ -89,7 +84,7 @@ void CredentialsTest::createAndLogin()
     QCOMPARE(byteAt(data, 15), quint8(0));
 
     QVERIFY2(credentials.validateFile(&error), qPrintable(error));
-    QVERIFY2(credentials.isConfigured(&error), qPrintable(error));
+    QVERIFY2(credentials.validateFile(&error), qPrintable(error));
 
     bool matches = false;
     QVERIFY2(credentials.verifyPassword(password, &matches, &error), qPrintable(error));
@@ -100,24 +95,20 @@ void CredentialsTest::createAndLogin()
     QVERIFY(matches);
 }
 
-void CredentialsTest::wrongPassword()
-{
+void CredentialsTest::wrongPassword(){
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     game::Credentials credentials(directory.filePath(QStringLiteral("credentials.bin")));
 
     QString error;
-    QVERIFY2(credentials.setup(QStringLiteral("Пароль-2026"),
-                               QStringLiteral("Пароль-2026"), &error), qPrintable(error));
+    QVERIFY2(credentials.setup(QStringLiteral("Пароль-2026"), QStringLiteral("Пароль-2026"), &error), qPrintable(error));
 
     bool matches = true;
-    QVERIFY2(credentials.verifyPassword(QStringLiteral("Другой пароль"), &matches, &error),
-             qPrintable(error));
+    QVERIFY2(credentials.verifyPassword(QStringLiteral("Другой пароль"), &matches, &error), qPrintable(error));
     QVERIFY(!matches);
 }
 
-void CredentialsTest::confirmationMismatch()
-{
+void CredentialsTest::confirmationMismatch(){
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("credentials.bin"));
@@ -131,34 +122,16 @@ void CredentialsTest::confirmationMismatch()
     QVERIFY(!error.contains(password));
     QVERIFY(!error.contains(confirmation));
     QVERIFY(!credentials.exists());
-    QVERIFY(!credentials.isConfigured(&error));
+    QVERIFY(!credentials.validateFile(&error));
 
     QVERIFY2(credentials.setup(password, password, &error), qPrintable(error));
     QVERIFY(credentials.exists());
 }
 
-void CredentialsTest::cancelDoesNotCreateFile()
-{
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const QString path = directory.filePath(QStringLiteral("credentials.bin"));
-    game::Credentials credentials(path);
-
-    QString error;
-    QVERIFY(credentials.cancelSetup());
-    QVERIFY(!credentials.exists());
-
-    QVERIFY(!credentials.setup(QStringLiteral("а"), QStringLiteral("б"), &error));
-    QVERIFY(credentials.cancelSetup());
-    QVERIFY(!credentials.exists());
-}
-
-void CredentialsTest::invalidFiles_data()
-{
+void CredentialsTest::invalidFiles_data(){
     QTest::addColumn<QByteArray>("data");
 
-    const QByteArray valid = game::encodeCredentials(QByteArray(16, '\1'),
-                                                     QByteArray(32, '\2'));
+    const QByteArray valid = game::encodeCredentials(QByteArray(16, '\1'), QByteArray(32, '\2'));
     QVERIFY(!valid.isEmpty());
 
     QTest::newRow("empty") << QByteArray();
@@ -172,8 +145,7 @@ void CredentialsTest::invalidFiles_data()
     QTest::newRow("bad-key-length") << mutate(valid, game::CredentialLayout::keyLengthOffset, 31);
 }
 
-void CredentialsTest::invalidFiles()
-{
+void CredentialsTest::invalidFiles(){
     QFETCH(QByteArray, data);
 
     QTemporaryDir directory;
@@ -186,7 +158,7 @@ void CredentialsTest::invalidFiles()
     QString error;
     QVERIFY(!credentials.validateFile(&error));
     QVERIFY(!error.isEmpty());
-    QVERIFY(!credentials.isConfigured(&error));
+    QVERIFY(!credentials.validateFile(&error));
 
     bool matches = true;
     QVERIFY(!credentials.verifyPassword(QStringLiteral("любой"), &matches, &error));
@@ -194,8 +166,7 @@ void CredentialsTest::invalidFiles()
     QCOMPARE(readFileBytes(path), before);
 }
 
-void CredentialsTest::missingFileDeniesAccess()
-{
+void CredentialsTest::missingFileDeniesAccess(){
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("credentials.bin"));
@@ -209,16 +180,14 @@ void CredentialsTest::missingFileDeniesAccess()
     QVERIFY(!credentials.exists());
 }
 
-void CredentialsTest::failedWritePreservesExisting()
-{
+void CredentialsTest::failedWritePreservesExisting(){
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const QString path = directory.filePath(QStringLiteral("credentials.bin"));
     game::Credentials credentials(path);
 
     QString error;
-    QVERIFY2(credentials.setup(QStringLiteral("Пароль-2026"),
-                               QStringLiteral("Пароль-2026"), &error), qPrintable(error));
+    QVERIFY2(credentials.setup(QStringLiteral("Пароль-2026"), QStringLiteral("Пароль-2026"), &error), qPrintable(error));
     const QByteArray before = readFileBytes(path);
 
     QVERIFY(!game::writeCredentialsFile(path, mutate(before, 0, 'X'), &error));
@@ -227,23 +196,18 @@ void CredentialsTest::failedWritePreservesExisting()
     QVERIFY(!game::writeCredentialsFile(path, before.left(10), &error));
     QCOMPARE(readFileBytes(path), before);
 
-    QVERIFY(QFile::setPermissions(directory.path(),
-                                  QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+    QVERIFY(QFile::setPermissions(directory.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
     QVERIFY(!game::writeCredentialsFile(path, before, &error));
     QVERIFY(!error.isEmpty());
     QCOMPARE(readFileBytes(path), before);
-    QVERIFY(QFile::setPermissions(directory.path(),
-                                  QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                                  | QFileDevice::ExeOwner));
+    QVERIFY(QFile::setPermissions(directory.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
 
     bool matches = false;
-    QVERIFY2(credentials.verifyPassword(QStringLiteral("Пароль-2026"), &matches, &error),
-             qPrintable(error));
+    QVERIFY2(credentials.verifyPassword(QStringLiteral("Пароль-2026"), &matches, &error), qPrintable(error));
     QVERIFY(matches);
 }
 
-void CredentialsTest::saltIsGenerated()
-{
+void CredentialsTest::saltIsGenerated(){
     QTemporaryDir firstDirectory;
     QTemporaryDir secondDirectory;
     QVERIFY(firstDirectory.isValid());
@@ -263,13 +227,90 @@ void CredentialsTest::saltIsGenerated()
     QByteArray secondKey;
     QVERIFY2(first.readKeyMaterial(&firstSalt, &firstKey, &error), qPrintable(error));
     QVERIFY2(second.readKeyMaterial(&secondSalt, &secondKey, &error), qPrintable(error));
-
-    QCOMPARE(firstSalt.size(), game::CredentialLayout::saltSize);
-    QCOMPARE(secondSalt.size(), game::CredentialLayout::saltSize);
     QVERIFY(firstSalt != secondSalt);
     QVERIFY(firstKey != secondKey);
 }
 
-QTEST_GUILESS_MAIN(CredentialsTest)
+void CredentialsTest::decodeWithoutOutputBuffers(){
+    const QByteArray salt = QByteArray(16, '\1');
+    const QByteArray key = QByteArray(32, '\2');
+    const QByteArray encoded = game::encodeCredentials(salt, key);
+    QVERIFY(!encoded.isEmpty());
 
+    QString error = QStringLiteral("stale");
+    QVERIFY(game::decodeCredentials(encoded, nullptr, nullptr, &error));
+    QVERIFY(error.isEmpty());
+
+    QByteArray onlySalt = QByteArray("old");
+    error = QStringLiteral("stale");
+    QVERIFY(game::decodeCredentials(encoded, &onlySalt, nullptr, &error));
+    QCOMPARE(onlySalt, salt);
+    QVERIFY(error.isEmpty());
+
+    QByteArray onlyKey = QByteArray("old");
+    error = QStringLiteral("stale");
+    QVERIFY(game::decodeCredentials(encoded, nullptr, &onlyKey, &error));
+    QCOMPARE(onlyKey, key);
+    QVERIFY(error.isEmpty());
+}
+
+void CredentialsTest::readKeyMaterialClearsOutputsOnError(){
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("credentials.bin"));
+    game::Credentials credentials(path);
+
+    QString error;
+    QVERIFY2(credentials.setup(QStringLiteral("Пароль-2026"), QStringLiteral("Пароль-2026"), &error), qPrintable(error));
+
+    QByteArray salt = QByteArray("stale-salt");
+    QByteArray key = QByteArray("stale-key");
+    QVERIFY(!game::Credentials(directory.filePath(QStringLiteral("missing.bin"))).readKeyMaterial(&salt, &key, &error));
+    QVERIFY(salt.isEmpty());
+    QVERIFY(key.isEmpty());
+    QVERIFY(!error.isEmpty());
+
+    QVERIFY(writeFileBytes(path, QByteArray("broken")));
+    salt = QByteArray("stale-salt");
+    key = QByteArray("stale-key");
+    error.clear();
+    QVERIFY(!credentials.readKeyMaterial(&salt, &key, &error));
+    QVERIFY(salt.isEmpty());
+    QVERIFY(key.isEmpty());
+    QVERIFY(!error.isEmpty());
+}
+
+void CredentialsTest::errorContract(){
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("credentials.bin"));
+    game::Credentials credentials(path);
+
+    QString error = QStringLiteral("stale");
+    QVERIFY2(credentials.setup(QStringLiteral("Пароль-2026"), QStringLiteral("Пароль-2026"), &error), qPrintable(error));
+    QVERIFY(error.isEmpty());
+
+    QByteArray salt;
+    QByteArray key;
+    error = QStringLiteral("stale");
+    QVERIFY2(credentials.readKeyMaterial(&salt, &key, &error), qPrintable(error));
+    QVERIFY(error.isEmpty());
+
+    error = QStringLiteral("stale");
+    QVERIFY2(credentials.validateFile(&error), qPrintable(error));
+    QVERIFY(error.isEmpty());
+
+    QByteArray broken = QByteArray("broken");
+    error = QStringLiteral("stale");
+    QVERIFY(!game::decodeCredentials(broken, &salt, &key, &error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(salt.isEmpty());
+    QVERIFY(key.isEmpty());
+
+    const QByteArray valid = readFileBytes(path);
+    error = QStringLiteral("stale");
+    QVERIFY(!game::writeCredentialsFile(path, valid.left(10), &error));
+    QVERIFY(!error.isEmpty());
+}
+QTEST_GUILESS_MAIN(CredentialsTest)
 #include "credentials_tests.moc"

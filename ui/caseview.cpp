@@ -77,7 +77,7 @@ CaseRequestResult CaseView::find(const QString &key) const{
     }
 
     QuerySpec spec;
-    spec.filter.theme = normalized;
+    spec.filter.key = normalized;
     spec.sortField = SortField::None;
     spec.pageNumber = 0;
     spec.pageSize = 1;

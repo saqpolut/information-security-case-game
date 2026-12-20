@@ -911,67 +911,6 @@ void CaseStoreTest::migrateLegacyToEncryptedVerifiesHeaderAndData()
     QVERIFY(!wrongStore.findByKey(QStringLiteral("CASE-001"), &found, &error));
 }
 
-namespace {
-
-QByteArray encodeFixed(const QString &value, int size)
-{
-    QByteArray out(size, '\0');
-    const QByteArray bytes = value.toUtf8();
-    const int n = qMin(bytes.size(), size - 1);
-    for (int i = 0; i < n; ++i) out[i] = bytes.at(i);
-    return out;
-}
-
-void appendU16(QByteArray &out, quint16 v) { out.append(char(v & 0xff)); out.append(char((v >> 8) & 0xff)); }
-void appendI16(QByteArray &out, qint16 v) { appendU16(out, static_cast<quint16>(v)); }
-void appendU32(QByteArray &out, quint32 v) { out.append(char(v & 0xff)); out.append(char((v>>8)&0xff)); out.append(char((v>>16)&0xff)); out.append(char((v>>24)&0xff)); }
-void appendI32(QByteArray &out, qint32 v) { appendU32(out, static_cast<quint32>(v)); }
-
-QByteArray encodeRecordV2(const game::CaseRecord &record)
-{
-    QByteArray out;
-    out.reserve(game::BinaryLayoutV2::recordSize);
-    out += encodeFixed(game::normalizeKey(record.key), 9);
-    out += encodeFixed(record.title, 64);
-    out += encodeFixed(record.theme, 32);
-    out.append(char(record.difficulty));
-    out += encodeFixed(record.situation, 704);
-    out.append(char(record.stageCount));
-    for (int s = 0; s < 3; ++s) {
-        const game::Stage &stage = record.stages[static_cast<quint8>(s)];
-        out += encodeFixed(stage.text, 224);
-        for (int o = 0; o < 3; ++o) {
-            const game::Option &opt = stage.options[static_cast<quint8>(o)];
-            out += encodeFixed(opt.text, 192);
-            appendI16(out, opt.points);
-            out += encodeFixed(opt.consequence, 160);
-            out += encodeFixed(opt.explanation, 192);
-        }
-    }
-    appendU16(out, record.progress.attempts);
-    appendI32(out, record.progress.lastScore);
-    out.append(char(record.progress.bestPercent));
-    out.append(char(record.progress.completed));
-    for (int i = 0; i < 3; ++i) out.append(char(record.progress.chosenOptions[static_cast<quint8>(i)]));
-        if (out.size() != game::BinaryLayoutV2::recordSize) {
-        out.clear();
-    }
-    return out;
-}
-
-QByteArray buildPlainV2(const QString &signature, const QVector<game::CaseRecord> &records)
-{
-    QByteArray out;
-    out.reserve(game::BinaryLayoutV2::headerSize + records.size() * game::BinaryLayoutV2::recordSize);
-    out += signature.toLatin1().leftJustified(4, '\0', true).left(4);
-    appendU16(out, 2);
-    appendU16(out, 0);
-    appendU32(out, static_cast<quint32>(records.size()));
-    for (const game::CaseRecord &r : records) out += encodeRecordV2(r);
-    return out;
-}
-
-} // namespace
 
 void CaseStoreTest::migrateLegacyRejectsWhenAlreadyEncryptedOrCorrupted()
 {
@@ -979,7 +918,6 @@ void CaseStoreTest::migrateLegacyRejectsWhenAlreadyEncryptedOrCorrupted()
     QVERIFY(dir.isValid());
     const QByteArray key = QByteArray("0123456789abcdef0123456789abcdef");
 
-    // Already encrypted: must be rejected and file unchanged.
     {
         const QString path = dir.filePath(QStringLiteral("encrypted.bin"));
         game::CaseStore store(path, &key);
@@ -994,7 +932,6 @@ void CaseStoreTest::migrateLegacyRejectsWhenAlreadyEncryptedOrCorrupted()
         QCOMPARE(readAllFile(path), before);
     }
 
-    // Corrupted legacy: must not be replaced.
     {
         const QString path = dir.filePath(QStringLiteral("broken.bin"));
         game::CaseStore plainStore(path);
@@ -1004,16 +941,15 @@ void CaseStoreTest::migrateLegacyRejectsWhenAlreadyEncryptedOrCorrupted()
 
         QByteArray broken = readAllFile(path);
         QVERIFY(broken.startsWith("IBCS"));
-        broken.truncate(broken.size() - 10); // corrupt/truncate payload
+        broken.truncate(broken.size() - 10);
         QVERIFY(writeFileBytes(path, broken));
         const QByteArray before = readAllFile(path);
 
         game::CaseStore store(path, &key);
         QVERIFY(!store.migrateLegacyPlaintextToEncrypted(&error));
-        QCOMPARE(readAllFile(path), before); // original bytes unchanged
+        QCOMPARE(readAllFile(path), before);
     }
 
-    // Unknown format: rejected, not replaced.
     {
         const QString path = dir.filePath(QStringLiteral("unknown.bin"));
         const QByteArray before = QByteArray("NOT_A_CASE_FILE");
@@ -1024,61 +960,39 @@ void CaseStoreTest::migrateLegacyRejectsWhenAlreadyEncryptedOrCorrupted()
         QCOMPARE(readAllFile(path), before);
     }
 
-    // Plain v2 store is readable and can be migrated to encrypted current format; original unchanged on bad migration.
     {
         const QString path = dir.filePath(QStringLiteral("legacy_v2.bin"));
-        const QByteArray plainV2 = buildPlainV2(QStringLiteral("IBCS"), {makeFullCase(QStringLiteral("CASE-001"))});
-        QVERIFY(writeFileBytes(path, plainV2));
-        const QByteArray before = readAllFile(path);
-
-        game::CaseStore noKeyStore(path);
-        game::CaseRecord found;
-        QString error;
-        QVERIFY2(noKeyStore.findByKey(QStringLiteral("CASE-001"), &found, &error), qPrintable(error));
-        QCOMPARE(found.title, QStringLiteral("Кейс"));
-
+        QByteArray header = game::encodeHeader(game::FileHeader{QStringLiteral("IBCS"), game::BinaryLayout::formatVersion, 0, 0});
+        QDataStream out(&header, QIODevice::ReadWrite);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out.skipRawData(game::BinaryLayout::versionOffset);
+        out << quint16(2);
+        const QByteArray before = header + QByteArray(16, 'x');
+        QVERIFY(writeFileBytes(path, before));
         game::CaseStore store(path, &key);
-        QVERIFY2(store.migrateToCurrentFormat(&error), qPrintable(error)); // plaintext v2 -> plaintext v3
-        const QByteArray migrated = readAllFile(path);
-        QVERIFY(migrated.startsWith("IBCS"));
-        // header version is 3
-        QCOMPARE(static_cast<quint8>(migrated.at(4)), quint8(3));
-        QCOMPARE(migrated.size(), game::BinaryLayout::headerSize + game::BinaryLayout::recordSize);
-        QVERIFY2(store.findByKey(QStringLiteral("CASE-001"), &found, &error), qPrintable(error));
-        QCOMPARE(found.title, QStringLiteral("Кейс"));
-        QVERIFY(before != migrated);
+        QString error;
+        QVERIFY(!store.readHeader(nullptr, &error));
+        QVERIFY(error.contains(QStringLiteral("неподдерживаемый формат базы")));
+        QCOMPARE(readAllFile(path), before);
     }
 
-    // Encrypted v2 payload migrates to encrypted v3; corrupted encrypted source is not replaced.
     {
         const QString path = dir.filePath(QStringLiteral("legacy_v2_enc.bin"));
-        const QByteArray plainV2 = buildPlainV2(QStringLiteral("IBCS"), {makeFullCase(QStringLiteral("CASE-002"))});
+        QByteArray plain = game::encodeHeader(game::FileHeader{QStringLiteral("IBCS"), game::BinaryLayout::formatVersion, 0, 0});
+        QDataStream out(&plain, QIODevice::ReadWrite);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out.skipRawData(game::BinaryLayout::versionOffset);
+        out << quint16(2);
+        plain += QByteArray(16, 'x');
         QString error;
-        const QByteArray encryptedV2 = game::DataProtection::encrypt(plainV2, key, QByteArray("IBCASE:legacy_v2_enc.bin"), &error);
+        const QByteArray encryptedV2 = game::DataProtection::encrypt(plain, key, QByteArray("IBCASE:legacy_v2_enc.bin"), &error);
         QVERIFY2(!encryptedV2.isEmpty(), qPrintable(error));
         QVERIFY(writeFileBytes(path, encryptedV2));
         const QByteArray before = readAllFile(path);
-
         game::CaseStore store(path, &key);
-        game::CaseRecord found;
-        QVERIFY2(store.findByKey(QStringLiteral("CASE-002"), &found, &error), qPrintable(error));
-        QCOMPARE(found.key, QStringLiteral("CASE-002"));
-
-        QVERIFY2(store.migrateToCurrentFormat(&error), qPrintable(error));
-        const QByteArray after = readAllFile(path);
-        QVERIFY(after.startsWith("IBENC1"));
-        QVERIFY(after != before);
-        QVERIFY2(store.findByKey(QStringLiteral("CASE-002"), &found, &error), qPrintable(error));
-
-        // corrupted encrypted source: migration fails and bytes remain unchanged
-        const QString badPath = dir.filePath(QStringLiteral("legacy_v2_enc_bad.bin"));
-        QByteArray bad = encryptedV2;
-        bad[bad.size() - 1] = static_cast<char>(bad[bad.size() - 1] ^ 0xFF);
-        QVERIFY(writeFileBytes(badPath, bad));
-        const QByteArray badBefore = readAllFile(badPath);
-        game::CaseStore badStore(badPath, &key);
-        QVERIFY(!badStore.migrateToCurrentFormat(&error));
-        QCOMPARE(readAllFile(badPath), badBefore);
+        QVERIFY(!store.readHeader(nullptr, &error));
+        QVERIFY(error.contains(QStringLiteral("неподдерживаемый формат базы")));
+        QCOMPARE(readAllFile(path), before);
     }
 }
 QTEST_GUILESS_MAIN(CaseStoreTest)

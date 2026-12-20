@@ -19,18 +19,13 @@ enum class AuthStage{
 class AuthFlow{
 public:
     explicit AuthFlow(QString credentialsPath = Credentials::defaultPath());
-
     AuthStage stage() const;
     const Credentials &credentials() const;
-
     bool start(QString *error = nullptr);
-
     bool submit(const QString &password, const QString &confirmation, QString *message = nullptr, QString *error = nullptr);
-
     const QByteArray &dataKey() const;
     SensitiveBytes takeDataKey();
     void clearSensitiveData();
-
     void cancel();
 
 private:
@@ -38,7 +33,5 @@ private:
     AuthStage m_stage = AuthStage::Error;
     SensitiveBytes m_dataKey;
 };
-
 } // namespace game
-
 #endif // AUTH_AUTHFLOW_H

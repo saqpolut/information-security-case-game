@@ -152,7 +152,7 @@ bool decryptStoreToTempPlain(const QString &sourcePath, const QByteArray &key, Q
 
 qint64 maxPlainPayloadBytesForVersion(quint16 version){
     return static_cast<qint64>(BinaryLayout::headerSize)
-           + static_cast<qint64>(CaseStore::kMaxSupportedRecordCount) * recordSizeForVersion(version);
+           + static_cast<qint64>(CaseStore::kMaxSupportedRecordCount) * BinaryLayout::recordSize;
 }
 
 qint64 maxEncryptedFileBytesForVersion(quint16 version){
@@ -170,7 +170,7 @@ bool readAndDecodePlainHeader(QIODevice &in, FileHeader *header, qint64 *expecte
         return fail(error, QStringLiteral("файл базы превышает допустимый лимит записей (%1, максимум %2)")
             .arg(header->recordCount).arg(CaseStore::kMaxSupportedRecordCount));
     }
-    const qint64 expected = plainPayloadSizeFor(header->version, header->recordCount);
+    const qint64 expected = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(header->recordCount) * BinaryLayout::recordSize;
     if (expected > maxPlainPayloadBytesForVersion(header->version)){
         return fail(error, fileTooLargeError(expected, maxPlainPayloadBytesForVersion(header->version)));
     }
@@ -209,8 +209,8 @@ bool scanPlainRecords(const QString &path, const QString &normalizedKey, PlainSc
         return fail(error, QStringLiteral("файл базы превышает допустимый лимит записей (%1, максимум %2)")
                 .arg(result->header.recordCount).arg(CaseStore::kMaxSupportedRecordCount));
     }
-    const int recSize = recordSizeForVersion(result->header.version);
-    const qint64 expectedSize = plainPayloadSizeFor(result->header.version, result->header.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(result->header.recordCount) * BinaryLayout::recordSize;
     if (file.size() != expectedSize){
         return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
     }
@@ -221,7 +221,7 @@ bool scanPlainRecords(const QString &path, const QString &normalizedKey, PlainSc
         }
         CaseRecord current;
         QString localError;
-        if (!decodeRecordForVersion(raw, result->header.version, &current, &localError)){
+        if (!decodeRecord(raw, &current, &localError)){
             return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
         }
         if (!keysEqual(current.key, normalizedKey)){
@@ -252,7 +252,7 @@ bool beginPlainRewrite(const QString &sourcePath, QSaveFile *out, FileHeader *he
         return fail(error, QStringLiteral("файл базы превышает допустимый лимит записей (%1, максимум %2)")
                 .arg(header->recordCount).arg(CaseStore::kMaxSupportedRecordCount));
     }
-    const qint64 expectedSize = plainPayloadSizeFor(header->version, header->recordCount);
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(header->recordCount) * BinaryLayout::recordSize;
     if (source.size() != expectedSize){
         return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
     }
@@ -326,8 +326,8 @@ bool decodePlainPayload(const QByteArray &payload, FileHeader *header, QVector<Q
         return fail(error, QStringLiteral("файл базы превышает допустимый лимит записей (%1, максимум %2)")
                 .arg(h.recordCount).arg(CaseStore::kMaxSupportedRecordCount));
     }
-    const int recSize = recordSizeForVersion(h.version);
-    const qint64 expectedSize = plainPayloadSizeFor(h.version, h.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(h.recordCount) * BinaryLayout::recordSize;
     if (expectedSize > maxPlainPayloadBytesForVersion(h.version)){
         return fail(error, fileTooLargeError(expectedSize, maxPlainPayloadBytesForVersion(h.version)));
     }
@@ -341,7 +341,7 @@ bool decodePlainPayload(const QByteArray &payload, FileHeader *header, QVector<Q
         const QByteArray raw = payload.mid(offset, recSize);
         CaseRecord rec;
         QString localError;
-        if (!decodeRecordForVersion(raw, h.version, &rec, &localError)){
+        if (!decodeRecord(raw, &rec, &localError)){
             return fail(error, QStringLiteral("запись %1: %2").arg(i).arg(localError));
         }
         out.append(raw);
@@ -424,7 +424,7 @@ QByteArray buildPlainPayload(const FileHeader &header, const QVector<QByteArray>
     if (headerBytes.isEmpty()){
         return {};
     }
-    const int recSize = recordSizeForVersion(header.version);
+    const int recSize = BinaryLayout::recordSize;
     QByteArray payload;
     payload.reserve(headerBytes.size() + records.size() * recSize);
     payload.append(headerBytes);
@@ -449,7 +449,8 @@ bool readRawRecord(QFile &file, quint32 index, int recSize, QByteArray *raw, QSt
 bool validateRawRecord(const QByteArray &raw, quint32 index, quint16 version, CaseRecord *record, QString *error){
     CaseRecord decoded;
     QString localError;
-    if (!decodeRecordForVersion(raw, version, &decoded, &localError)){
+    Q_UNUSED(version);
+    if (!decodeRecord(raw, &decoded, &localError)){
         return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
     }
     if (record){
@@ -478,8 +479,8 @@ bool scanForKey(const QString &path, const QString &normalizedKey, CaseRecord *r
     if (!readHeaderBytes(file, &header, error)){
         return false;
     }
-    const int recSize = recordSizeForVersion(header.version);
-    const qint64 expectedSize = plainPayloadSizeFor(header.version, header.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(header.recordCount) * BinaryLayout::recordSize;
     if (file.size() != expectedSize){
         return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
     }
@@ -636,7 +637,7 @@ bool CaseStore::forEachRecord(const std::function<bool(const CaseRecord &record,
         if (plainTmp.size() != expectedSize){
             return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
         }
-        const int recSize = recordSizeForVersion(header.version);
+        const int recSize = BinaryLayout::recordSize;
         for (quint32 index = 0; index < header.recordCount; ++index){
             const QByteArray raw = plainTmp.read(recSize);
             if (raw.size() != recSize){
@@ -644,7 +645,7 @@ bool CaseStore::forEachRecord(const std::function<bool(const CaseRecord &record,
             }
             CaseRecord record;
             QString localError;
-            if (!decodeRecordForVersion(raw, header.version, &record, &localError)){
+            if (!decodeRecord(raw, &record, &localError)){
                 return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
             }
             if (!callback(record, index)){
@@ -662,8 +663,8 @@ bool CaseStore::forEachRecord(const std::function<bool(const CaseRecord &record,
     if (!readHeaderBytes(file, &header, error)){
         return false;
     }
-    const int recSize = recordSizeForVersion(header.version);
-    const qint64 expectedSize = plainPayloadSizeFor(header.version, header.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(header.recordCount) * BinaryLayout::recordSize;
     if (file.size() != expectedSize){
         return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
     }
@@ -674,7 +675,7 @@ bool CaseStore::forEachRecord(const std::function<bool(const CaseRecord &record,
         }
         CaseRecord record;
         QString localError;
-        if (!decodeRecordForVersion(raw, header.version, &record, &localError)){
+        if (!decodeRecord(raw, &record, &localError)){
             return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
         }
         if (!callback(record, index)){
@@ -712,10 +713,6 @@ bool CaseStore::findByKey(const QString &key, CaseRecord *record, QString *error
 }
 
 static bool ensureStoreIsCurrentFormat(const QString &path, const QByteArray &key, QString *error){
-    FileHeader header;
-    QVector<QByteArray> records;
-    bool encrypted = false;
-
     QByteArray fileData;
     if (!readWholeFile(path, &fileData, error)){
         return false;
@@ -728,46 +725,18 @@ static bool ensureStoreIsCurrentFormat(const QString &path, const QByteArray &ke
         if (!DataProtection::decrypt(fileData, key, aadForPath(path), &plain, error)){
             return false;
         }
-        encrypted = true;
     }else{
         plain = fileData;
-        encrypted = false;
     }
     if (plain.size() < BinaryLayout::headerSize){
         return fail(error, QStringLiteral("заголовок файла обрезан"));
     }
+    FileHeader header;
     if (!decodeHeader(plain.left(BinaryLayout::headerSize), &header, error)){
         return false;
     }
-    if (header.version == BinaryLayout::formatVersion){
-        if (error) error->clear();
-        return true;
-    }
-
-    if (!decodePlainPayload(plain, &header, &records, error)){
-        return false;
-    }
-    FileHeader outHeader = header;
-    outHeader.version = BinaryLayout::formatVersion;
-    QVector<QByteArray> outRecords;
-    outRecords.reserve(records.size());
-    for (int i = 0; i < records.size(); ++i){
-        CaseRecord rec;
-        QString localError;
-        if (!decodeRecordForVersion(records.at(i), header.version, &rec, &localError)){
-            return fail(error, QStringLiteral("запись %1: %2").arg(i).arg(localError));
-        }
-        const QByteArray encoded = encodeRecord(rec, &localError);
-        if (encoded.isEmpty()){
-            return fail(error, localError.isEmpty() ? QStringLiteral("ошибка кодирования записи") : localError);
-        }
-        outRecords.append(encoded);
-    }
-    const QByteArray outPlain = buildPlainPayload(outHeader, outRecords, error);
-    if (outPlain.isEmpty() && !outRecords.isEmpty()){
-        return false;
-    }
-    return writeStorePayload(path, outPlain, key, encrypted, error);
+    if (error) error->clear();
+    return true;
 }
 
 bool CaseStore::add(const CaseRecord &record, QString *error) const{
@@ -818,7 +787,7 @@ bool CaseStore::add(const CaseRecord &record, QString *error) const{
             return fail(error, QStringLiteral("ошибка записи во временный файл"));
         }
 
-        const int recSize = recordSizeForVersion(header.version);
+        const int recSize = BinaryLayout::recordSize;
         for (quint32 index = 0; index < header.recordCount; ++index){
             const QByteArray raw = plainTmp.read(recSize);
             if (raw.size() != recSize){
@@ -826,7 +795,7 @@ bool CaseStore::add(const CaseRecord &record, QString *error) const{
             }
             CaseRecord current;
             QString localError;
-            if (!decodeRecordForVersion(raw, header.version, &current, &localError)){
+            if (!decodeRecord(raw, &current, &localError)){
                 return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
             }
             if (keysEqual(current.key, normalized)){
@@ -891,7 +860,7 @@ bool CaseStore::add(const CaseRecord &record, QString *error) const{
         return fail(error, QStringLiteral("ошибка записи во временный файл"));
     }
 
-    const int recSize = recordSizeForVersion(sourceHeader.version);
+    const int recSize = BinaryLayout::recordSize;
     for (quint32 index = 0; index < sourceHeader.recordCount; ++index){
         const QByteArray raw = source.read(recSize);
         if (raw.size() != recSize){
@@ -900,7 +869,7 @@ bool CaseStore::add(const CaseRecord &record, QString *error) const{
         }
         CaseRecord current;
         QString localError;
-        if (!decodeRecordForVersion(raw, sourceHeader.version, &current, &localError)){
+        if (!decodeRecord(raw, &current, &localError)){
             out.cancelWriting();
             return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
         }
@@ -959,7 +928,7 @@ bool CaseStore::update(const CaseRecord &record, QString *error) const{
         }
 
         bool updated = false;
-        const int recSize = recordSizeForVersion(header.version);
+        const int recSize = BinaryLayout::recordSize;
         for (quint32 index = 0; index < header.recordCount; ++index){
             const QByteArray raw = plainTmp.read(recSize);
             if (raw.size() != recSize){
@@ -967,7 +936,7 @@ bool CaseStore::update(const CaseRecord &record, QString *error) const{
             }
             CaseRecord current;
             QString localError;
-            if (!decodeRecordForVersion(raw, header.version, &current, &localError)){
+            if (!decodeRecord(raw, &current, &localError)){
                 return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
             }
             QByteArray toWrite = raw;
@@ -1012,8 +981,9 @@ bool CaseStore::update(const CaseRecord &record, QString *error) const{
     if (!readHeaderBytes(source, &sourceHeader, error)){
         return false;
     }
-    const int recSize = recordSizeForVersion(sourceHeader.version);
-    const qint64 expectedSize = plainPayloadSizeFor(sourceHeader.version, sourceHeader.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize)
+        + static_cast<qint64>(sourceHeader.recordCount) * BinaryLayout::recordSize;
     if (source.size() != expectedSize){
         return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
     }
@@ -1048,7 +1018,7 @@ bool CaseStore::update(const CaseRecord &record, QString *error) const{
         }
         CaseRecord current;
         QString localError;
-        if (!decodeRecordForVersion(raw, sourceHeader.version, &current, &localError)){
+        if (!decodeRecord(raw, &current, &localError)){
             out.cancelWriting();
             return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
         }
@@ -1126,7 +1096,7 @@ bool CaseStore::updateProgress(const QString &key, const Progress &progress, QSt
         }
 
         bool updated = false;
-        const int recSize = recordSizeForVersion(header.version);
+        const int recSize = BinaryLayout::recordSize;
         for (quint32 index = 0; index < header.recordCount; ++index){
             const QByteArray raw = plainTmp.read(recSize);
             if (raw.size() != recSize){
@@ -1134,7 +1104,7 @@ bool CaseStore::updateProgress(const QString &key, const Progress &progress, QSt
             }
             CaseRecord current;
             QString localError;
-            if (!decodeRecordForVersion(raw, header.version, &current, &localError)){
+            if (!decodeRecord(raw, &current, &localError)){
                 return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
             }
             QByteArray toWrite = raw;
@@ -1176,8 +1146,9 @@ bool CaseStore::updateProgress(const QString &key, const Progress &progress, QSt
     if (!readHeaderBytes(source, &sourceHeader, error)){
         return false;
     }
-    const int recSize = recordSizeForVersion(sourceHeader.version);
-    const qint64 expectedSize = plainPayloadSizeFor(sourceHeader.version, sourceHeader.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize)
+        + static_cast<qint64>(sourceHeader.recordCount) * BinaryLayout::recordSize;
     if (source.size() != expectedSize){
         return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
     }
@@ -1285,7 +1256,7 @@ bool CaseStore::remove(const QString &key, QString *error) const{
 
         bool removed = false;
         quint32 keptCount = 0;
-        const int recSize = recordSizeForVersion(header.version);
+        const int recSize = BinaryLayout::recordSize;
         for (quint32 index = 0; index < header.recordCount; ++index){
             const QByteArray raw = plainTmp.read(recSize);
             if (raw.size() != recSize){
@@ -1293,7 +1264,7 @@ bool CaseStore::remove(const QString &key, QString *error) const{
             }
             CaseRecord current;
             QString localError;
-            if (!decodeRecordForVersion(raw, header.version, &current, &localError)){
+            if (!decodeRecord(raw, &current, &localError)){
                 return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
             }
             if (keysEqual(current.key, normalized)){
@@ -1333,8 +1304,9 @@ bool CaseStore::remove(const QString &key, QString *error) const{
     if (!readHeaderBytes(source, &sourceHeader, error)){
         return false;
     }
-    const int recSize = recordSizeForVersion(sourceHeader.version);
-    const qint64 expectedSize = plainPayloadSizeFor(sourceHeader.version, sourceHeader.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize)
+        + static_cast<qint64>(sourceHeader.recordCount) * BinaryLayout::recordSize;
     if (source.size() != expectedSize){
         return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
     }
@@ -1370,7 +1342,7 @@ bool CaseStore::remove(const QString &key, QString *error) const{
         }
         CaseRecord current;
         QString localError;
-        if (!decodeRecordForVersion(raw, sourceHeader.version, &current, &localError)){
+        if (!decodeRecord(raw, &current, &localError)){
             out.cancelWriting();
             return fail(error, QStringLiteral("запись %1: %2").arg(index).arg(localError));
         }
@@ -1436,8 +1408,8 @@ bool CaseStore::migrateLegacyPlaintextToEncrypted(QString *error) const{
     if (!decodeHeader(fileData.left(BinaryLayout::headerSize), &h, error)){
         return false;
     }
-    const int recSize = recordSizeForVersion(h.version);
-    const qint64 expectedSize = plainPayloadSizeFor(h.version, h.recordCount);
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(h.recordCount) * BinaryLayout::recordSize;
     const qint64 maxPlain = static_cast<qint64>(BinaryLayout::headerSize)
                             + static_cast<qint64>(kMaxSupportedRecordCount) * recSize;
     if (h.recordCount > kMaxSupportedRecordCount || expectedSize > maxPlain || fileData.size() != expectedSize){
@@ -1450,7 +1422,7 @@ bool CaseStore::migrateLegacyPlaintextToEncrypted(QString *error) const{
         const QByteArray raw = fileData.mid(offset, recSize);
         CaseRecord rec;
         QString localError;
-        if (!decodeRecordForVersion(raw, h.version, &rec, &localError)) {
+        if (!decodeRecord(raw, &rec, &localError)) {
             return fail(error, QStringLiteral("запись %1: %2").arg(i).arg(localError));
         }
         records.append(rec);
@@ -1470,77 +1442,4 @@ bool CaseStore::migrateLegacyPlaintextToEncrypted(QString *error) const{
     return writeStorePayload(m_filePath, plain, (m_dataKey ? *m_dataKey : emptyKeyRef()), true, error);
 }
 
-bool CaseStore::migrateToCurrentFormat(QString *error) const{
-    QByteArray data;
-    if (!readWholeFile(m_filePath, &data, error)) {
-        return false;
-    }
-    const bool encrypted = DataProtection::isEncryptedContainer(data);
-    if (encrypted && (!m_dataKey || m_dataKey->isEmpty())) {
-        return fail(error, QStringLiteral("файл базы зашифрован: выполните вход для доступа"));
-    }
-
-    QByteArray plain;
-    if (encrypted) {
-        if (!DataProtection::decrypt(data, (m_dataKey ? *m_dataKey : emptyKeyRef()), aadForPath(m_filePath), &plain, error)) {
-            return false; // keep original
-        }
-    } else {
-        if (!(data.startsWith("IBCS") || data.startsWith("IBS2"))) {
-            return fail(error, QStringLiteral("неизвестный формат файла базы"));
-        }
-        plain = data;
-    }
-
-    if (plain.size() < BinaryLayout::headerSize) {
-        return fail(error, QStringLiteral("заголовок файла обрезан"));
-    }
-    FileHeader header;
-    if (!decodeHeader(plain.left(BinaryLayout::headerSize), &header, error)) {
-        return false;
-    }
-    if (header.version == BinaryLayout::formatVersion && !encrypted) {
-        if (error) error->clear();
-        return true;
-    }
-    if (header.version == BinaryLayout::formatVersion && encrypted) {
-        if (error) error->clear();
-        return true;
-    }
-
-    const int recSize = recordSizeForVersion(header.version);
-    const qint64 expectedSize = plainPayloadSizeFor(header.version, header.recordCount);
-    const qint64 maxPlain = static_cast<qint64>(BinaryLayout::headerSize)
-                            + static_cast<qint64>(kMaxSupportedRecordCount) * recSize;
-    if (header.recordCount > kMaxSupportedRecordCount || expectedSize > maxPlain || plain.size() != expectedSize) {
-        return fail(error, QStringLiteral("размер файла не соответствует числу записей"));
-    }
-    QVector<CaseRecord> records;
-    records.reserve(static_cast<int>(header.recordCount));
-    for (quint32 i = 0; i < header.recordCount; ++i) {
-        const int offset = BinaryLayout::headerSize + static_cast<int>(i) * recSize;
-        const QByteArray raw = plain.mid(offset, recSize);
-        CaseRecord rec;
-        QString localError;
-        if (!decodeRecordForVersion(raw, header.version, &rec, &localError)) {
-            return fail(error, QStringLiteral("запись %1: %2").arg(i).arg(localError));
-        }
-        records.append(rec);
-    }
-
-    FileHeader outHeader = header;
-    outHeader.version = BinaryLayout::formatVersion;
-    const QByteArray headerBytes = encodeHeader(outHeader, error);
-    if (headerBytes.isEmpty()) return false;
-    QByteArray outPlain;
-    outPlain.reserve(headerBytes.size() + records.size() * BinaryLayout::recordSize);
-    outPlain.append(headerBytes);
-    for (const CaseRecord &rec : records) {
-        const QByteArray encoded = encodeRecord(rec, error);
-        if (encoded.isEmpty()) return false;
-        outPlain.append(encoded);
-    }
-
-    return writeStorePayload(m_filePath, outPlain, (m_dataKey ? *m_dataKey : emptyKeyRef()), encrypted, error);
-}
 } // namespace game

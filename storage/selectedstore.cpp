@@ -73,9 +73,9 @@ bool decodePlainPayload(const QByteArray &payload, FileHeader *header, QVector<C
     if (h.recordCount > CaseStore::kMaxSupportedRecordCount){
         return fail(error, QStringLiteral("файл базы превышает допустимый лимит записей (%1, максимум %2)").arg(h.recordCount).arg(CaseStore::kMaxSupportedRecordCount));
     }
-    const int recSize = recordSizeForVersion(h.version);
-    const qint64 expectedSize = plainPayloadSizeFor(h.version, h.recordCount);
-    const qint64 maxPlain = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(CaseStore::kMaxSupportedRecordCount) * recSize;
+    const int recSize = BinaryLayout::recordSize;
+    const qint64 expectedSize = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(h.recordCount) * BinaryLayout::recordSize;
+    const qint64 maxPlain = static_cast<qint64>(BinaryLayout::headerSize) + static_cast<qint64>(CaseStore::kMaxSupportedRecordCount) * BinaryLayout::recordSize;
     if (expectedSize > maxPlain){
         return fail(error, fileTooLargeError(expectedSize, maxPlain));
     }
@@ -89,7 +89,7 @@ bool decodePlainPayload(const QByteArray &payload, FileHeader *header, QVector<C
         const QByteArray raw = payload.mid(offset, recSize);
         CaseRecord rec;
         QString localError;
-        if (!decodeRecordForVersion(raw, h.version, &rec, &localError)){
+        if (!decodeRecord(raw, &rec, &localError)){
             return fail(error, QStringLiteral("запись %1: %2").arg(i).arg(localError));
         }
         out.append(rec);

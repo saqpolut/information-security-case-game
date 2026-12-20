@@ -208,6 +208,18 @@ static bool readExact(QIODevice &in, char *data, qint64 size, QString *error){
     return true;
 }
 
+static bool writeAll(QIODevice &out, const char *data, qint64 size, QString *error){
+    qint64 total = 0;
+    while (total < size){
+        const qint64 n = out.write(data + total, size - total);
+        if (n <= 0){
+            return fail(error, QStringLiteral("не удалось записать временный файл данных"));
+        }
+        total += n;
+    }
+    return true;
+}
+
 bool DataProtection::decryptToIoDevice(QIODevice &in, qint64 inputSize, const QByteArray &key,
                                        const QByteArray &aad, QIODevice &out, QString *error){
     if (key.size() != kKeySize){
@@ -217,9 +229,9 @@ bool DataProtection::decryptToIoDevice(QIODevice &in, qint64 inputSize, const QB
         return fail(error, QStringLiteral("зашифрованный файл повреждён"));
     }
 
-    QByteArray headerBytes = in.read(kContainerHeaderSize);
-    if (headerBytes.size() != kContainerHeaderSize){
-        return fail(error, QStringLiteral("зашифрованный файл повреждён"));
+    QByteArray headerBytes(kContainerHeaderSize, Qt::Uninitialized);
+    if (!readExact(in, headerBytes.data(), headerBytes.size(), error)){
+        return false;
     }
 
     QDataStream hs(headerBytes);
@@ -289,9 +301,9 @@ bool DataProtection::decryptToIoDevice(QIODevice &in, qint64 inputSize, const QB
                                reinterpret_cast<const unsigned char *>(inBuf.constData()),
                                chunk) == 1;
         if (ok && outLen > 0){
-            if (out.write(outBuf.constData(), outLen) != outLen){
+            if (!writeAll(out, outBuf.constData(), outLen, error)){
                 EVP_CIPHER_CTX_free(ctx);
-                return fail(error, QStringLiteral("не удалось записать временный файл данных"));
+                return false;
             }
         }
         remaining -= chunk;
@@ -306,10 +318,8 @@ bool DataProtection::decryptToIoDevice(QIODevice &in, qint64 inputSize, const QB
     if (!ok || finalOk != 1){
         return fail(error, QStringLiteral("не удалось расшифровать данные (неверный пароль или файл повреждён)"));
     }
-    if (outLen > 0){
-        if (out.write(outBuf.constData(), outLen) != outLen){
-            return fail(error, QStringLiteral("не удалось записать временный файл данных"));
-        }
+    if (outLen > 0 && !writeAll(out, outBuf.constData(), outLen, error)){
+        return false;
     }
     return true;
 }

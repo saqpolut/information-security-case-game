@@ -201,8 +201,6 @@ void BinaryCodecTest::sizes()
     QCOMPARE(game::encodeHeader(header).size(), headerSize);
     QCOMPARE(game::encodeRecord(makeValidCase()).size(), recordSize);
 
-    QCOMPARE(game::BinaryLayoutV2::recordSize, 6408);
-    QCOMPARE(game::BinaryLayoutV2::formatVersion, quint16(2));
 }
 
 void BinaryCodecTest::headerOffsets()
@@ -419,7 +417,6 @@ void BinaryCodecTest::headerErrors()
 
 void BinaryCodecTest::oldVersionRejected()
 {
-    // v1 is rejected with an explicit migration message.
     QByteArray data = game::encodeHeader(
         game::FileHeader{QStringLiteral("IBCS"), game::BinaryLayout::formatVersion, 0, 1});
     QDataStream out(&data, QIODevice::ReadWrite);
@@ -430,18 +427,17 @@ void BinaryCodecTest::oldVersionRejected()
     game::FileHeader header;
     QString error;
     QVERIFY(!game::decodeHeader(data, &header, &error));
-    QVERIFY2(error.contains(QStringLiteral("версии 1")), qPrintable(error));
+    QVERIFY(error.contains(QStringLiteral("неподдерживаемый формат базы")));
+    QVERIFY(error.contains(QStringLiteral("v3")));
 
-    // v2 is accepted for reading/migration.
-    QByteArray v2 = game::encodeHeader(
-        game::FileHeader{QStringLiteral("IBCS"), game::BinaryLayout::formatVersion, 0, 1});
+    QByteArray v2 = data;
     QDataStream out2(&v2, QIODevice::ReadWrite);
     out2.setByteOrder(QDataStream::LittleEndian);
     out2.skipRawData(game::BinaryLayout::versionOffset);
     out2 << quint16(2);
     error.clear();
-    QVERIFY2(game::decodeHeader(v2, &header, &error), qPrintable(error));
-    QCOMPARE(header.version, quint16(2));
+    QVERIFY(!game::decodeHeader(v2, &header, &error));
+    QVERIFY(error.contains(QStringLiteral("версия 2")));
 }
 
 void BinaryCodecTest::recordErrors_data()
@@ -451,7 +447,6 @@ void BinaryCodecTest::recordErrors_data()
     const QByteArray valid = game::encodeRecord(makeValidCase());
 
     QTest::newRow("truncated") << valid.left(game::BinaryLayout::recordSize - 1);
-    QTest::newRow("v2-size-as-v3") << QByteArray(game::BinaryLayoutV2::recordSize, '\0');
 
     QByteArray extra = valid;
     extra.append('\0');

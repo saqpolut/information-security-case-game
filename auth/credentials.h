@@ -36,26 +36,17 @@ bool writeCredentialsFile(const QString &path, const QByteArray &data, QString *
 class Credentials{
 public:
     static QString defaultPath();
-
     explicit Credentials(QString filePath = defaultPath());
-
     QString filePath() const;
     bool exists() const;
-
     bool setup(const QString &password, const QString &confirmation, QString *error = nullptr) const;
-    bool cancelSetup() const;
-
     bool validateFile(QString *error = nullptr) const;
-    bool isConfigured(QString *error = nullptr) const;
     bool readKeyMaterial(QByteArray *salt, QByteArray *derivedKey, QString *error = nullptr) const;
-
-    bool verifyPassword(const QString &password, bool *matches,
-                        QString *error = nullptr) const;
+    bool verifyPassword(const QString &password, bool *matches, QString *error = nullptr) const;
 
 private:
     QString m_filePath;
 };
-
 } // namespace game
 
 #endif // AUTH_CREDENTIALS_H

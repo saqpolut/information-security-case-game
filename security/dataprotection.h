@@ -11,8 +11,7 @@ class QSaveFile;
 
 namespace game {
 
-class DataProtection
-{
+class DataProtection{
 public:
     static constexpr int kKeySize = 32;
     static constexpr int kNonceSize = 12;
@@ -21,7 +20,7 @@ public:
     static constexpr int kMagicSize = 6;
     static constexpr int kContainerHeaderSize = kMagicSize + 2 + 2 + 2 + 2 + 4;
     static constexpr int kContainerOverhead = kContainerHeaderSize + kNonceSize + kTagSize;
-    static constexpr qint64 kMaxProtectedFileBytes = 32 * 1024 * 1024; // 32 MiB
+    static constexpr qint64 kMaxProtectedFileBytes = 32 * 1024 * 1024;
 
     static QByteArray deriveDataKey(const QString &password, const QByteArray &credentialsSalt, QString *error = nullptr);
 

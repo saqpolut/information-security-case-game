@@ -21,6 +21,7 @@ struct FilterSpec{
     std::optional<QString> theme;
     std::optional<quint8> difficulty;
     std::optional<CaseStatus> status;
+    std::optional<QString> key;
 };
 
 enum class SortField{

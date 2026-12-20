@@ -45,11 +45,13 @@ bool recordLessThan(const CaseRecord &a, const CaseRecord &b, const QuerySpec &s
     if (fieldComparison != 0){
         return spec.descending ? fieldComparison > 0 : fieldComparison < 0;
     }
-    return normalizeKey(a.key) < normalizeKey(b.key);
+    return QString::compare(a.key, b.key, Qt::CaseSensitive) < 0;
 }
 
 bool isKeyLookupOnly(const QuerySpec &spec){
-    return spec.filter.theme.has_value()
+    return spec.filter.key.has_value()
+           && !spec.filter.title.has_value()
+           && !spec.filter.theme.has_value()
            && !spec.filter.difficulty.has_value()
            && !spec.filter.status.has_value()
            && spec.sortField == SortField::None
@@ -59,7 +61,7 @@ bool isKeyLookupOnly(const QuerySpec &spec){
 
 bool streamKeyLookup(const QString &path, const QByteArray &dataKey, const QuerySpec &spec, const RecordCallback &callback, QString *error){
     CaseStore store(path, &dataKey);
-    const QString wanted = normalizeKey(*spec.filter.theme);
+    const QString wanted = normalizeKey(*spec.filter.key);
     bool found = false;
     const bool ok = store.forEachRecord([&](const CaseRecord &record, quint32){
         if (keysEqual(record.key, wanted)){
@@ -89,6 +91,9 @@ bool matchesFilter(const CaseRecord &record, const FilterSpec &filter){
         return false;
     }
     if (filter.difficulty && record.difficulty != *filter.difficulty){
+        return false;
+    }
+    if (filter.key && !keysEqual(record.key, *filter.key)){
         return false;
     }
     if (filter.status){

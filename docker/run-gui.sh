@@ -43,4 +43,4 @@ if [ -f "$xauthority" ]; then
     args+=(-e XAUTHORITY=/tmp/.Xauthority -v "$xauthority:/tmp/.Xauthority:ro")
 fi
 
-docker run "${args[@]}" "$image" app
+sudo docker run "${args[@]}" "$image" app

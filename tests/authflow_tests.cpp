@@ -15,6 +15,8 @@ private slots:
     void cancelDoesNotCreateFile();
     void setupThenLogin();
     void wrongPasswordDoesNotOpenMenu();
+    void setupErrorAllowsRetry();
+    void readKeyMaterialErrorDuringLoginSetsError();
     void corruptFileDeniesAccess();
 };
 
@@ -133,10 +135,69 @@ void AuthFlowTest::wrongPasswordDoesNotOpenMenu()
     QCOMPARE(login.stage(), game::AuthStage::Login);
     QVERIFY(login.stage() != game::AuthStage::Ready);
     QVERIFY(!message.isEmpty());
+    QVERIFY(login.dataKey().isEmpty());
+
+    QVERIFY(!login.submit(QStringLiteral("Тоже неверный"), QString(), &message, &error));
+    QCOMPARE(login.stage(), game::AuthStage::Login);
+    QVERIFY(!message.isEmpty());
+    QVERIFY(login.dataKey().isEmpty());
 
     QVERIFY2(login.submit(QStringLiteral("Пароль-2026"), QString(), &message, &error),
              qPrintable(error));
     QCOMPARE(login.stage(), game::AuthStage::Ready);
+    QCOMPARE(login.dataKey().size(), 32);
+}
+
+void AuthFlowTest::setupErrorAllowsRetry()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("credentials.bin"));
+
+    game::AuthFlow flow(path);
+    QString error;
+    QVERIFY2(flow.start(&error), qPrintable(error));
+    QCOMPARE(flow.stage(), game::AuthStage::Setup);
+
+    QString message;
+    QVERIFY(!flow.submit(QStringLiteral("Пароль-2026"), QStringLiteral("Другое-2026"), &message, &error));
+    QCOMPARE(flow.stage(), game::AuthStage::Setup);
+    QVERIFY(!message.isEmpty());
+    QVERIFY(!QFileInfo::exists(path));
+    QVERIFY(flow.dataKey().isEmpty());
+
+    message.clear();
+    error.clear();
+    QVERIFY2(flow.submit(QStringLiteral("Пароль-2026"),
+                         QStringLiteral("Пароль-2026"), &message, &error), qPrintable(error));
+    QCOMPARE(flow.stage(), game::AuthStage::Ready);
+    QVERIFY(QFileInfo::exists(path));
+    QCOMPARE(flow.dataKey().size(), 32);
+}
+
+void AuthFlowTest::readKeyMaterialErrorDuringLoginSetsError()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("credentials.bin"));
+
+    game::AuthFlow setup(path);
+    QString error;
+    QVERIFY2(setup.start(&error), qPrintable(error));
+    QVERIFY2(setup.submit(QStringLiteral("Пароль-2026"),
+                          QStringLiteral("Пароль-2026"), nullptr, &error), qPrintable(error));
+
+    game::AuthFlow login(path);
+    QVERIFY2(login.start(&error), qPrintable(error));
+    QCOMPARE(login.stage(), game::AuthStage::Login);
+
+    QVERIFY(QFile::remove(path));
+
+    QString message;
+    QVERIFY(!login.submit(QStringLiteral("Пароль-2026"), QString(), &message, &error));
+    QCOMPARE(login.stage(), game::AuthStage::Error);
+    QVERIFY(!message.isEmpty());
+    QVERIFY(login.dataKey().isEmpty());
 }
 
 void AuthFlowTest::corruptFileDeniesAccess()

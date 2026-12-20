@@ -43,12 +43,14 @@ protected:
 
 private slots:
     void showCases();
+    void findByKey();
     void addCase();
     void editSelectedCase();
     void deleteSelectedCase();
     void playCase();
     void showTraining();
     void showHistory();
+    void showAnalysis();
     void applyListQuery();
 
 private:
@@ -72,6 +74,7 @@ private:
     ListSource m_listSource = ListSource::Primary;
     game::QuerySpec m_query;
     QTableWidget *m_table = nullptr;
+    QLineEdit *m_keyEdit = nullptr;
     QLineEdit *m_titleEdit = nullptr;
     QComboBox *m_difficultyBox = nullptr;
     QComboBox *m_statusBox = nullptr;
@@ -80,7 +83,7 @@ private:
     QLabel *m_statusLabel = nullptr;
     bool m_tableColumnsAdjustedByUser = false;
     bool m_adjustingTableColumns = false;
-    std::array<int, 5> m_headerSectionWidths{};
+    std::array<int, 6> m_headerSectionWidths{};
 };
 
 #endif // MAINWINDOW_H

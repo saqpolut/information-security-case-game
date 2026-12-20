@@ -1,24 +1,30 @@
-# Каталоги сборки и IDE
-build/
-build-*/
-cmake-build-*/
+# Репозиторий и настройки IDE
+.git/
 .idea/
 .vscode/
 *.user
 
-# Временные файлы
+# Каталоги сборки
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+Testing/
+*_autogen/
+
+# Локальные данные приложения
+runtime-data/
+manual-test/
+cases.bin
+selected_cases.bin
+credentials.bin
+case_attempts.json
+deleted_cases.json
+
+# Пакеты и временные файлы
+*.deb
 *.tmp
 *.log
 *.swp
 .DS_Store
-
-# Локальные данные приложения и реальные учётные данные
-runtime-data/
-*.bin
-manual-test/
-*.py
-__pycache__/
-
-# Git
-.git/
-.gitignore

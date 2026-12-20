@@ -29,8 +29,10 @@ install_manifest.txt
 .idea/
 *.autosave
 CMakeUserPresets.json
+CMakeLists.txt.user
 
-# Локальные данные приложения — не публиковать
+
+# Локальные данные приложеня
 runtime-data/
 manual-test/
 credentials.bin
@@ -67,3 +69,12 @@ deleted_cases.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+_CPack_Packages/
+/packaging/
+reports/
+
+# Временная блокировка LibreOffice
+/.~lock.*
+
+FORMAT.md

@@ -6,6 +6,7 @@
 #include <QStringList>
 
 namespace game {
+
 class CaseStore;
 namespace tools {
 

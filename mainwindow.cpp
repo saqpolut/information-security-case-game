@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "./ui_mainwindow.h"
 
+#include "ui/analysisdialog.h"
 #include "ui/caseadddialog.h"
 #include "ui/caseeditor.h"
 #include "ui/gamedialog.h"
@@ -53,6 +54,7 @@ MainWindow::MainWindow(QString casesPath, QWidget *parent, game::SensitiveBytes 
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("Файл"));
     fileMenu->addAction(QStringLiteral("Тренировка"), this, &MainWindow::showTraining);
     fileMenu->addAction(QStringLiteral("История прохождений"), this, &MainWindow::showHistory);
+    fileMenu->addAction(QStringLiteral("Анализ прохождений"), this, &MainWindow::showAnalysis);
     fileMenu->addAction(QStringLiteral("Выход"), this, &QWidget::close);
 
     QMenu *casesMenu = menuBar()->addMenu(QStringLiteral("Кейсы"));
@@ -271,6 +273,31 @@ void MainWindow::showCases(){
     m_query = buildQuery();
     m_directionBox->setEnabled(m_query.sortField != game::SortField::None);
     showCurrentList();
+}
+
+void MainWindow::findByKey(){
+    const QString key = m_keyEdit ? m_keyEdit->text().trimmed() : QString();
+    if (key.isEmpty()) {
+        m_statusLabel->setText(QStringLiteral("Введите ключ кейса в формате CASE-NNN."));
+        return;
+    }
+
+    m_listSource = ListSource::Primary;
+    const game::CaseRequestResult found = m_view.find(key);
+    if (found.status == game::CaseRequestStatus::NotFound) {
+        fillTable({});
+        m_statusLabel->setText(found.message.isEmpty()
+                               ? QStringLiteral("Кейс не найден.")
+                               : found.message);
+        return;
+    }
+    if (found.status != game::CaseRequestStatus::Ok) {
+        showError(found.message);
+        return;
+    }
+
+    fillTable(found.records);
+    m_statusLabel->setText(QStringLiteral("Найден кейс: %1.").arg(found.records.first().key));
 }
 
 const game::CaseView &MainWindow::activeView() const{
@@ -496,6 +523,12 @@ void MainWindow::showTraining(){
 void MainWindow::showHistory(){
     const QString historyPath = game::AttemptHistoryStore::defaultPathForCasesPath(m_view.casesPath());
     HistoryDialog dialog(historyPath, this, &m_dataKey.bytes());
+    dialog.exec();
+}
+
+void MainWindow::showAnalysis(){
+    const QString historyPath = game::AttemptHistoryStore::defaultPathForCasesPath(m_view.casesPath());
+    AnalysisDialog dialog(historyPath, this, &m_dataKey.bytes());
     dialog.exec();
 }
 

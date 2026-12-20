@@ -1,5 +1,4 @@
 # Сборка и тестирование игры в Ubuntu 24.04 с Qt 6.
-# Образ не содержит реальных учётных данных: рабочие файлы подключаются в /data.
 
 FROM ubuntu:24.04 AS build
 
@@ -50,7 +49,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /usr/sbin/nologin appuser
 
-COPY --from=build /src/build/game /usr/local/bin/game
+COPY --from=build /src/build/infosec-cases-bin /usr/local/bin/game
 COPY --from=build /src/build/*_tests /src/build/
 COPY --from=build /src/build/CTestTestfile.cmake /src/build/CTestTestfile.cmake
 COPY --from=build /src/cases_source.md /src/cases_source.md

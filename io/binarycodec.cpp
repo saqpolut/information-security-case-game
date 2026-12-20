@@ -92,18 +92,7 @@ struct RecordLayout{
     int explanationSize = 0;
 };
 
-RecordLayout layoutForVersion(quint16 version){
-    if (version == BinaryLayoutV2::formatVersion){
-        return {BinaryLayoutV2::recordSize,
-                BinaryLayoutV2::keySize,
-                BinaryLayoutV2::titleSize,
-                BinaryLayoutV2::themeSize,
-                BinaryLayoutV2::situationSize,
-                BinaryLayoutV2::stageTextSize,
-                BinaryLayoutV2::optionTextSize,
-                BinaryLayoutV2::consequenceSize,
-                BinaryLayoutV2::explanationSize};
-    }
+RecordLayout currentLayout(){
     return {BinaryLayout::recordSize,
             BinaryLayout::keySize,
             BinaryLayout::titleSize,
@@ -178,10 +167,7 @@ bool decodeHeader(const QByteArray &data, FileHeader *header, QString *error){
         return fail(error, QStringLiteral("не удалось прочитать числовые поля заголовка"));
     }
     if (!isSupportedStoreVersion(decoded.version)){
-        if (decoded.version == 1){
-            return fail(error, QStringLiteral("формат версии 1 не поддерживается: сохраните резервную копию и выполните миграцию"));
-        }
-        return fail(error, QStringLiteral("неподдерживаемая версия заголовка: %1").arg(decoded.version));
+        return fail(error, QStringLiteral("неподдерживаемый формат базы (версия %1). Поддерживается только версия %2. Создайте новую базу формата v3.").arg(decoded.version).arg(BinaryLayout::formatVersion));
     }
     if (decoded.reserved != 0){
         return fail(error, QStringLiteral("резервное поле должно быть нулевым"));
@@ -255,14 +241,7 @@ QByteArray encodeRecord(const CaseRecord &record, QString *error){
 }
 
 bool decodeRecord(const QByteArray &data, CaseRecord *record, QString *error){
-    return decodeRecordForVersion(data, BinaryLayout::formatVersion, record, error);
-}
-
-bool decodeRecordForVersion(const QByteArray &data, quint16 version, CaseRecord *record, QString *error){
-    if (!isSupportedStoreVersion(version)){
-        return fail(error, QStringLiteral("неподдерживаемая версия формата записи: %1").arg(version));
-    }
-    const RecordLayout layout = layoutForVersion(version);
+    const RecordLayout layout = currentLayout();
     if (data.size() != layout.recordSize){
         return fail(error, QStringLiteral("неверная длина записи"));
     }
@@ -289,30 +268,20 @@ bool decodeRecordForVersion(const QByteArray &data, quint16 version, CaseRecord 
 
     for (int stageIndex = 0; stageIndex < 3; ++stageIndex){
         Stage &stage = decoded.stages[static_cast<quint8>(stageIndex)];
-        if (!readFixedString(in,
-                             layout.stageTextSize,
-                             QStringLiteral("stages[%1].text").arg(stageIndex),
-                             &stage.text, error)){
+        if (!readFixedString(in, layout.stageTextSize, QStringLiteral("stages[%1].text").arg(stageIndex), &stage.text, error)){
             return false;
         }
         for (int optionIndex = 0; optionIndex < 3; ++optionIndex){
             Option &option = stage.options[static_cast<quint8>(optionIndex)];
             const QString optionPrefix = QStringLiteral("stages[%1].options[%2]").arg(stageIndex).arg(optionIndex);
-            if (!readFixedString(in,
-                                 layout.optionTextSize,
-                                 QStringLiteral("%1.text").arg(optionPrefix),
-                                 &option.text, error)){
+            if (!readFixedString(in, layout.optionTextSize, QStringLiteral("%1.text").arg(optionPrefix), &option.text, error)){
                 return false;
             }
             in >> option.points;
-            if (!readFixedString(in, layout.consequenceSize,
-                                 QStringLiteral("%1.consequence").arg(optionPrefix),
-                                 &option.consequence, error)){
+            if (!readFixedString(in, layout.consequenceSize, QStringLiteral("%1.consequence").arg(optionPrefix), &option.consequence, error)){
                 return false;
             }
-            if (!readFixedString(in, layout.explanationSize,
-                                 QStringLiteral("%1.explanation").arg(optionPrefix),
-                                 &option.explanation, error)){
+            if (!readFixedString(in, layout.explanationSize, QStringLiteral("%1.explanation").arg(optionPrefix), &option.explanation, error)){
                 return false;
             }
         }

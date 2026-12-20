@@ -1,8 +1,14 @@
 #include "mainwindow.h"
 
+#include "auth/authflow.h"
 #include "storage/casestore.h"
+#include "storage/selectedstore.h"
+#include "ui/authdialog.h"
 
+#include <QAction>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -31,6 +37,26 @@ game::CaseRecord makeCase(int index)
     return record;
 }
 
+QPushButton *findButton(QWidget *parent, const QString &text)
+{
+    for (QPushButton *button : parent->findChildren<QPushButton *>()) {
+        if (button->text() == text) {
+            return button;
+        }
+    }
+    return nullptr;
+}
+
+QLabel *findStatusLabel(QWidget *parent, const QString &needle)
+{
+    for (QLabel *label : parent->findChildren<QLabel *>()) {
+        if (label->text().contains(needle)) {
+            return label;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 class MainWindowTest : public QObject
@@ -39,6 +65,8 @@ class MainWindowTest : public QObject
 
 private slots:
     void showsAllCasesWithoutPagination();
+    void authDialogShowsProgramName();
+    void exposesAnalysisMenuAction();
 };
 
 void MainWindowTest::showsAllCasesWithoutPagination()
@@ -89,6 +117,52 @@ void MainWindowTest::showsAllCasesWithoutPagination()
         }
     }
     QVERIFY2(foundStatus, "Status label with total count not found");
+}
+
+void MainWindowTest::authDialogShowsProgramName()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    game::AuthFlow flow(dir.filePath(QStringLiteral("credentials.bin")));
+    QString error;
+    QVERIFY2(flow.start(&error), qPrintable(error));
+
+    AuthDialog dialog(&flow);
+    QVERIFY(dialog.windowTitle().contains(QStringLiteral("Тренажёр по информационной безопасности")));
+    bool found = false;
+    for (QLabel *label : dialog.findChildren<QLabel *>()) {
+        if (label->text().contains(QStringLiteral("Тренажёр по информационной безопасности"))) {
+            found = true;
+        }
+    }
+    QVERIFY(found);
+}
+
+void MainWindowTest::exposesAnalysisMenuAction()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("cases.bin"));
+    game::CaseStore store(path);
+    QString error;
+    QVERIFY2(store.initializeEmpty(&error), qPrintable(error));
+
+    MainWindow window(path);
+    QMenu *fileMenu = nullptr;
+    for (QMenu *menu : window.findChildren<QMenu *>()) {
+        if (menu->title() == QStringLiteral("Файл")) {
+            fileMenu = menu;
+        }
+    }
+    QVERIFY(fileMenu);
+
+    bool found = false;
+    for (QAction *action : fileMenu->actions()) {
+        if (action->text() == QStringLiteral("Анализ прохождений")) {
+            found = true;
+        }
+    }
+    QVERIFY(found);
 }
 
 QTEST_MAIN(MainWindowTest)

@@ -46,7 +46,6 @@ public:
     bool remove(const QString &key, QString *error = nullptr) const;
 
     bool migrateLegacyPlaintextToEncrypted(QString *error = nullptr) const;
-    bool migrateToCurrentFormat(QString *error = nullptr) const;
     bool isEncrypted(QString *error = nullptr) const;
 
 private:

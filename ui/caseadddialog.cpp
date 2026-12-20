@@ -5,6 +5,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QLabel>
+#include <QPushButton>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -117,6 +118,9 @@ CaseAddDialog::CaseAddDialog(game::CaseEditor *editor, const game::CaseRecord *r
     scrollArea->setWidget(content);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
+    buttons->button(QDialogButtonBox::Save)->setText(QStringLiteral("Сохранить"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("Отмена"));
+
     outerLayout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &CaseAddDialog::trySave);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

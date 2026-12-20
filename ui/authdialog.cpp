@@ -13,12 +13,13 @@ AuthDialog::AuthDialog(game::AuthFlow *flow, QWidget *parent)
     , m_passwordEdit(new QLineEdit(this)){
     const bool setup = m_flow && m_flow->stage() == game::AuthStage::Setup;
 
-    setWindowTitle(setup ? QStringLiteral("Создание пароля") : QStringLiteral("Вход"));
+    setWindowTitle(QStringLiteral("Тренажёр по информационной безопасности — %1")
+                   .arg(setup ? QStringLiteral("создание пароля") : QStringLiteral("вход")));
 
     auto *layout = new QVBoxLayout(this);
     auto *hint = new QLabel(setup
-                            ? QStringLiteral("Создайте пароль и подтвердите его.")
-                            : QStringLiteral("Введите пароль для входа."), this);
+                            ? QStringLiteral("Тренажёр по информационной безопасности.\nСоздайте пароль и подтвердите его.")
+                            : QStringLiteral("Тренажёр по информационной безопасности.\nВведите пароль для входа."), this);
     layout->addWidget(hint);
 
     auto *form = new QFormLayout;

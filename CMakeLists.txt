@@ -18,6 +18,8 @@ set(PROJECT_SOURCES
         mainwindow.cpp
         mainwindow.h
         mainwindow.ui
+        ui/analysisdialog.cpp
+        ui/analysisdialog.h
         ui/authdialog.cpp
         ui/authdialog.h
         ui/caseadddialog.cpp
@@ -50,6 +52,7 @@ endif()
 target_link_libraries(game PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
 
 add_library(core STATIC
+    analysis/attemptreport.cpp
     core/models.cpp
     core/validation.cpp
     core/gameplay.cpp
@@ -174,11 +177,27 @@ add_executable(historydialog_tests
 target_link_libraries(historydialog_tests PRIVATE core Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Test)
 add_test(NAME historydialog_tests COMMAND historydialog_tests)
 
+add_executable(attemptreport_tests
+    tests/attemptreport_tests.cpp
+)
+target_link_libraries(attemptreport_tests PRIVATE core Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME attemptreport_tests COMMAND attemptreport_tests)
+
+add_executable(analysisdialog_tests
+    tests/analysisdialog_tests.cpp
+    ui/analysisdialog.cpp
+    ui/analysisdialog.h
+)
+target_link_libraries(analysisdialog_tests PRIVATE core Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Test)
+add_test(NAME analysisdialog_tests COMMAND analysisdialog_tests)
+
 add_executable(mainwindow_tests
     tests/mainwindow_tests.cpp
     mainwindow.cpp
     mainwindow.h
     mainwindow.ui
+    ui/analysisdialog.cpp
+    ui/analysisdialog.h
     ui/authdialog.cpp
     ui/authdialog.h
     ui/caseadddialog.cpp
@@ -214,13 +233,7 @@ set_target_properties(game PROPERTIES
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
-)
-
-include(GNUInstallDirs)
-install(TARGETS game
-    BUNDLE DESTINATION .
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    OUTPUT_NAME infosec-cases-bin
 )
 
 if(QT_VERSION_MAJOR EQUAL 6)

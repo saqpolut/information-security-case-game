@@ -53,30 +53,6 @@ static_assert(stageSize == stageTextSize + 3 * optionSize, "stage size mismatch"
 static_assert(progressOffset + progressSize == recordSize, "progress layout mismatch");
 } // namespace BinaryLayout
 
-namespace BinaryLayoutV2{
-constexpr quint16 formatVersion = 2;
-constexpr int headerSize = 12;
-constexpr int recordSize = 6408;
-constexpr int contentSize = 6397;
-constexpr int progressSize = 11;
-constexpr int stageSize = 1862;
-constexpr int optionSize = 546;
-
-constexpr int keySize = 9;
-constexpr int titleSize = 64;
-constexpr int themeSize = 32;
-constexpr int situationSize = 704;
-constexpr int stageTextSize = 224;
-constexpr int optionTextSize = 192;
-constexpr int consequenceSize = 160;
-constexpr int explanationSize = 192;
-constexpr int progressOffset = 6397;
-
-static_assert(contentSize + progressSize == recordSize, "v2 record layout mismatch");
-static_assert(stageSize == stageTextSize + 3 * optionSize, "v2 stage size mismatch");
-static_assert(optionSize == optionTextSize + 2 + consequenceSize + explanationSize, "v2 option layout mismatch");
-} // namespace BinaryLayoutV2
-
 struct FileHeader{
     QString signature;
     quint16 version = BinaryLayout::formatVersion;
@@ -85,16 +61,12 @@ struct FileHeader{
 };
 
 inline bool isSupportedStoreVersion(quint16 version){
-    return version == BinaryLayout::formatVersion || version == BinaryLayoutV2::formatVersion;
+    return version == BinaryLayout::formatVersion;
 }
 
-inline int recordSizeForVersion(quint16 version){
-    return version == BinaryLayoutV2::formatVersion ? BinaryLayoutV2::recordSize : BinaryLayout::recordSize;
-}
-
-inline qint64 plainPayloadSizeFor(quint16 version, quint32 recordCount){
+inline qint64 plainPayloadSizeFor(quint32 recordCount){
     return static_cast<qint64>(BinaryLayout::headerSize)
-           + static_cast<qint64>(recordCount) * recordSizeForVersion(version);
+           + static_cast<qint64>(recordCount) * BinaryLayout::recordSize;
 }
 
 QByteArray encodeHeader(const FileHeader &header, QString *error = nullptr);
@@ -102,7 +74,6 @@ bool decodeHeader(const QByteArray &data, FileHeader *header, QString *error = n
 
 QByteArray encodeRecord(const CaseRecord &record, QString *error = nullptr);
 bool decodeRecord(const QByteArray &data, CaseRecord *record, QString *error = nullptr);
-bool decodeRecordForVersion(const QByteArray &data, quint16 version, CaseRecord *record, QString *error = nullptr);
 
 } // namespace game
 
